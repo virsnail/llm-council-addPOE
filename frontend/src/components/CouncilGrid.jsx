@@ -12,6 +12,7 @@ import deepseekLogo from '../assets/icons/deepseek.svg';
 import groqLogo from '../assets/icons/groq.svg';
 import openrouterLogo from '../assets/icons/openrouter.svg';
 import customLogo from '../assets/icons/openai-compatible.svg';
+import poeLogo from '../assets/icons/poe.svg';
 
 const PROVIDER_CONFIG = {
     openai: { color: '#10a37f', label: 'OpenAI', logo: openaiLogo },
@@ -22,6 +23,7 @@ const PROVIDER_CONFIG = {
     ollama: { color: '#ffffff', label: 'Local', logo: ollamaLogo },
     deepseek: { color: '#4e61e6', label: 'DeepSeek', logo: deepseekLogo },
     openrouter: { color: '#7f5af0', label: 'OpenRouter', logo: openrouterLogo },
+    poe: { color: '#5B3ADE', label: 'Poe', logo: poeLogo },
     custom: { color: '#06b6d4', label: 'Custom', logo: customLogo },
     default: { color: '#888888', label: 'Model', logo: null, icon: '🤖' }
 };
@@ -31,6 +33,7 @@ const getProviderInfo = (modelId) => {
     const id = modelId.toLowerCase();
 
     // Check for provider prefixes FIRST (order matters!)
+    if (id.startsWith('poe:')) return PROVIDER_CONFIG.poe;
     if (id.startsWith('custom:')) return PROVIDER_CONFIG.custom;
     if (id.startsWith('ollama:')) return PROVIDER_CONFIG.ollama;
     if (id.startsWith('groq:')) return PROVIDER_CONFIG.groq;

@@ -8,6 +8,7 @@ import googleIcon from '../../assets/icons/google.svg';
 import mistralIcon from '../../assets/icons/mistral.svg';
 import deepseekIcon from '../../assets/icons/deepseek.svg';
 import customEndpointIcon from '../../assets/icons/openai-compatible.svg';
+import poeIcon from '../../assets/icons/poe.svg';
 
 const PROVIDER_ICONS = {
     openai: openaiIcon,
@@ -53,6 +54,12 @@ export default function ProviderSettings({
     handleTestDirectKey,
     validatingKeys,
     keyValidationStatus,
+    // Poe
+    poeApiKey,
+    setPoeApiKey,
+    handleTestPoe,
+    isTestingPoe,
+    poeTestResult,
     // Custom Endpoint
     customEndpointName,
     setCustomEndpointName,
@@ -161,6 +168,43 @@ export default function ProviderSettings({
                 )}
                 <p className="api-key-hint">
                     Get key at <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com</a>
+                </p>
+            </form>
+
+            {/* Poe */}
+            <form className="api-key-section" onSubmit={e => e.preventDefault()}>
+                <label>
+                    <img src={poeIcon} alt="" className="provider-icon" />
+                    Poe API Key
+                </label>
+                <div className="api-key-input-row">
+                    <input
+                        type="password"
+                        placeholder={settings?.poe_api_key_set ? '••••••••••••••••' : 'Enter API key'}
+                        value={poeApiKey}
+                        onChange={(e) => {
+                            setPoeApiKey(e.target.value);
+                        }}
+                        className={settings?.poe_api_key_set && !poeApiKey ? 'key-configured' : ''}
+                    />
+                    <button
+                        className="test-button"
+                        onClick={handleTestPoe}
+                        disabled={!poeApiKey && !settings?.poe_api_key_set || isTestingPoe}
+                    >
+                        {isTestingPoe ? 'Testing...' : (settings?.poe_api_key_set && !poeApiKey ? 'Retest' : 'Test')}
+                    </button>
+                </div>
+                {settings?.poe_api_key_set && !poeApiKey && (
+                    <div className="key-status set">✓ API key configured</div>
+                )}
+                {poeTestResult && (
+                    <div className={`test-result ${poeTestResult.success ? 'success' : 'error'}`}>
+                        {poeTestResult.message}
+                    </div>
+                )}
+                <p className="api-key-hint">
+                    Get key at <a href="https://poe.com/api/keys" target="_blank" rel="noopener noreferrer">poe.com/api/keys</a> · Uses subscription points
                 </p>
             </form>
 

@@ -3,6 +3,7 @@
 from typing import List, Dict, Any, Tuple
 import asyncio
 import logging
+import httpx
 from . import openrouter
 from . import ollama_client
 from .config import get_council_models, get_chairman_model
@@ -10,6 +11,19 @@ from .search import perform_web_search, SearchProvider
 from .settings import get_settings
 
 logger = logging.getLogger(__name__)
+
+# Retry configuration for all providers
+MAX_QUERY_RETRIES = 3
+RETRY_DELAYS = [7, 17, 27]  # Exponential backoff: 7s, 17s, 27s
+
+RETRYABLE_ERRORS = (
+    "timed out", "timeout", "rate limit", "429",
+    "502", "503", "504", "connection", "connect",
+    "reset", "closed", "eof", "protocol",
+    "temporarily unavailable", "server error",
+    "internal server error", "bad gateway",
+    "service unavailable", "gateway timeout",
+)
 
 
 from .providers.openai import OpenAIProvider
@@ -21,6 +35,7 @@ from .providers.openrouter import OpenRouterProvider
 from .providers.ollama import OllamaProvider
 from .providers.groq import GroqProvider
 from .providers.custom_openai import CustomOpenAIProvider
+from .providers.poe import PoeProvider
 
 # Initialize providers
 PROVIDERS = {
@@ -33,6 +48,7 @@ PROVIDERS = {
     "openrouter": OpenRouterProvider(),
     "ollama": OllamaProvider(),
     "custom": CustomOpenAIProvider(),
+    "poe": PoeProvider(),
 }
 
 def get_provider_for_model(model_id: str) -> Any:
@@ -46,10 +62,44 @@ def get_provider_for_model(model_id: str) -> Any:
     return PROVIDERS["openrouter"]
 
 
+def _is_retryable(error_message: str) -> bool:
+    """Check if an error is worth retrying."""
+    if not error_message:
+        return False
+    msg_lower = error_message.lower()
+    return any(keyword in msg_lower for keyword in RETRYABLE_ERRORS)
+
+
 async def query_model(model: str, messages: List[Dict[str, str]], timeout: float = 120.0, temperature: float = 0.7) -> Dict[str, Any]:
-    """Dispatch query to appropriate provider."""
+    """Dispatch query to appropriate provider with retry on transient failures."""
     provider = get_provider_for_model(model)
-    return await provider.query(model, messages, timeout, temperature)
+
+    for attempt in range(MAX_QUERY_RETRIES):
+        result = await provider.query(model, messages, timeout, temperature)
+
+        if not result.get("error"):
+            return result
+
+        error_msg = result.get("error_message", "")
+
+        if not _is_retryable(error_msg):
+            logger.warning(f"Non-retryable error for {model}: {error_msg}")
+            return result
+
+        if attempt < MAX_QUERY_RETRIES - 1:
+            delay = RETRY_DELAYS[attempt]
+            logger.warning(
+                f"Retryable error for {model} (attempt {attempt + 1}/{MAX_QUERY_RETRIES}): "
+                f"{error_msg}. Retrying in {delay}s..."
+            )
+            await asyncio.sleep(delay)
+        else:
+            logger.error(
+                f"All {MAX_QUERY_RETRIES} attempts exhausted for {model}. "
+                f"Last error: {error_msg}"
+            )
+
+    return result
 
 
 async def query_models_parallel(models: List[str], messages: List[Dict[str, str]]) -> Dict[str, Any]:

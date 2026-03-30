@@ -333,6 +333,7 @@ class UpdateSettingsRequest(BaseModel):
     mistral_api_key: Optional[str] = None
     deepseek_api_key: Optional[str] = None
     groq_api_key: Optional[str] = None
+    poe_api_key: Optional[str] = None
 
     # Enabled Providers
     enabled_providers: Optional[Dict[str, bool]] = None
@@ -393,6 +394,7 @@ async def get_app_settings():
         "mistral_api_key_set": bool(settings.mistral_api_key),
         "deepseek_api_key_set": bool(settings.deepseek_api_key),
         "groq_api_key_set": bool(settings.groq_api_key),
+        "poe_api_key_set": bool(settings.poe_api_key),
         "custom_endpoint_api_key_set": bool(settings.custom_endpoint_api_key),
 
         # Enabled Providers
@@ -527,6 +529,8 @@ async def update_app_settings(request: UpdateSettingsRequest):
         updates["deepseek_api_key"] = request.deepseek_api_key
     if request.groq_api_key is not None:
         updates["groq_api_key"] = request.groq_api_key
+    if request.poe_api_key is not None:
+        updates["poe_api_key"] = request.poe_api_key
 
     # Enabled Providers
     if request.enabled_providers is not None:
@@ -605,6 +609,7 @@ async def update_app_settings(request: UpdateSettingsRequest):
         "mistral_api_key_set": bool(settings.mistral_api_key),
         "deepseek_api_key_set": bool(settings.deepseek_api_key),
         "groq_api_key_set": bool(settings.groq_api_key),
+        "poe_api_key_set": bool(settings.poe_api_key),
         "custom_endpoint_api_key_set": bool(settings.custom_endpoint_api_key),
 
         # Enabled Providers
@@ -884,6 +889,38 @@ async def get_custom_endpoint_models():
     provider = CustomOpenAIProvider()
     models = await provider.get_models()
     return {"models": models}
+
+
+@app.get("/api/poe/models")
+async def get_poe_models():
+    """Fetch available models from Poe API."""
+    from .providers.poe import PoeProvider
+    provider = PoeProvider()
+    models = await provider.get_models()
+    return {"models": models}
+
+
+class TestPoeRequest(BaseModel):
+    """Request to test Poe API key."""
+    api_key: Optional[str] = None
+
+
+@app.post("/api/settings/test-poe")
+async def test_poe_api(request: TestPoeRequest):
+    """Test Poe API key."""
+    from .providers.poe import PoeProvider
+    from .settings import get_settings
+
+    api_key = request.api_key
+    if not api_key:
+        settings = get_settings()
+        api_key = settings.poe_api_key
+
+    if not api_key:
+        return {"success": False, "message": "No API key provided or configured"}
+
+    provider = PoeProvider()
+    return await provider.validate_key(api_key)
 
 
 @app.get("/api/models")

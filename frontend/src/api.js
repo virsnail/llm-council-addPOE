@@ -221,6 +221,34 @@ export const api = {
   },
 
   /**
+   * Test Poe API key.
+   */
+  async testPoeKey(apiKey) {
+    const response = await fetch(`${API_BASE}/api/settings/test-poe`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+    if (!response.ok) {
+      throw new Error('Failed to test API key');
+    }
+    return response.json();
+  },
+
+  /**
+   * Get available models from Poe.
+   */
+  async getPoeModels() {
+    const response = await fetch(`${API_BASE}/api/poe/models`);
+    if (!response.ok) {
+      throw new Error('Failed to get Poe models');
+    }
+    return response.json();
+  },
+
+  /**
    * Get available models from custom endpoint.
    */
   async getCustomEndpointModels() {

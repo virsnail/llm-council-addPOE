@@ -55,6 +55,7 @@ export default function CouncilConfig({
             case 'openrouter': return !!settings?.openrouter_api_key_set;
             case 'ollama': return ollamaStatus?.connected;
             case 'groq': return !!settings?.groq_api_key_set;
+            case 'poe': return !!settings?.poe_api_key_set;
             case 'custom': return !!(settings?.custom_endpoint_url);
             case 'openai': return !!settings?.openai_api_key_set;
             case 'anthropic': return !!settings?.anthropic_api_key_set;
@@ -138,6 +139,22 @@ export default function CouncilConfig({
                                 <span className="slider"></span>
                             </div>
                             <span className="toggle-text">Groq (Fast Inference)</span>
+                        </label>
+
+                        <label 
+                            className={`toggle-wrapper ${!isSourceConfigured('poe') ? 'source-disabled' : ''}`}
+                            title={!isSourceConfigured('poe') ? 'SOURCE NOT CONFIGURED - Add API key in LLM API Keys' : ''}
+                        >
+                            <div className="toggle-switch">
+                                <input
+                                    type="checkbox"
+                                    checked={enabledProviders.poe || false}
+                                    onChange={(e) => setEnabledProviders(prev => ({ ...prev, poe: e.target.checked }))}
+                                    disabled={!isSourceConfigured('poe')}
+                                />
+                                <span className="slider"></span>
+                            </div>
+                            <span className="toggle-text">Poe (Subscription)</span>
                         </label>
 
                         {/* Custom Endpoint Toggle - only show if configured */}

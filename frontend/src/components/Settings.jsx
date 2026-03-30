@@ -32,6 +32,12 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
   const [isTestingGroq, setIsTestingGroq] = useState(false);
   const [groqTestResult, setGroqTestResult] = useState(null);
 
+  // Poe State
+  const [poeApiKey, setPoeApiKey] = useState('');
+  const [poeAvailableModels, setPoeAvailableModels] = useState([]);
+  const [isTestingPoe, setIsTestingPoe] = useState(false);
+  const [poeTestResult, setPoeTestResult] = useState(null);
+
   // Ollama State
   const [ollamaBaseUrl, setOllamaBaseUrl] = useState('http://localhost:11434');
   const [ollamaAvailableModels, setOllamaAvailableModels] = useState([]);
@@ -78,7 +84,8 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
     ollama: false,
     groq: false,
     direct: false,  // Master toggle for all direct connections
-    custom: false   // Custom OpenAI-compatible endpoint
+    custom: false,  // Custom OpenAI-compatible endpoint
+    poe: false      // Poe API (subscription-based)
   });
 
   // Individual direct provider toggles
@@ -189,7 +196,7 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
   ]);
 
   // Helper to determine if filters need to switch based on availability
-  const isRemoteAvailable = enabledProviders.openrouter || enabledProviders.direct || enabledProviders.groq || enabledProviders.custom;
+  const isRemoteAvailable = enabledProviders.openrouter || enabledProviders.direct || enabledProviders.groq || enabledProviders.custom || enabledProviders.poe;
   const isLocalAvailable = enabledProviders.ollama;
 
   const getNewFilter = (currentFilter) => {
@@ -408,11 +415,15 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
         mistral_api_key: '',
         deepseek_api_key: ''
       });
-      setGroqApiKey(''); // Clear Groq key too
+      setGroqApiKey('');
+      setPoeApiKey('');
 
       // Load available models in background
       loadModels();
       loadOllamaModels(data.ollama_base_url || 'http://localhost:11434');
+      if (data.poe_api_key_set) {
+        loadPoeModels();
+      }
       if (data.custom_endpoint_url) {
         loadCustomEndpointModels();
       }
@@ -674,6 +685,51 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
     }
   };
 
+  const loadPoeModels = async () => {
+    try {
+      const data = await api.getPoeModels();
+      if (data.models && data.models.length > 0) {
+        const sorted = data.models.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setPoeAvailableModels(sorted);
+      }
+    } catch (err) {
+      console.warn('Failed to load Poe models:', err);
+    }
+  };
+
+  const handleTestPoe = async () => {
+    if (!poeApiKey && !settings.poe_api_key_set) {
+      setPoeTestResult({ success: false, message: 'Please enter an API key first' });
+      return;
+    }
+    setIsTestingPoe(true);
+    setPoeTestResult(null);
+    try {
+      const keyToTest = poeApiKey || null;
+      const result = await api.testPoeKey(keyToTest);
+      setPoeTestResult(result);
+
+      if (result.success && poeApiKey) {
+        await api.updateSettings({
+          poe_api_key: poeApiKey,
+          enabled_providers: {
+            ...settings.enabled_providers,
+            poe: true
+          }
+        });
+        setPoeApiKey('');
+        setEnabledProviders(prev => ({ ...prev, poe: true }));
+        await loadSettings();
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 3000);
+      }
+    } catch (err) {
+      setPoeTestResult({ success: false, message: 'Test failed' });
+    } finally {
+      setIsTestingPoe(false);
+    }
+  };
+
   const handleTestOllama = async () => {
     setIsTestingOllama(true);
     setOllamaTestResult(null);
@@ -865,7 +921,7 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
 
     // Determine best default filter based on what's available
     let defaultFilter = 'remote';
-    const isRemoteAvailable = enabledProviders.openrouter || enabledProviders.direct || enabledProviders.groq || enabledProviders.custom;
+    const isRemoteAvailable = enabledProviders.openrouter || enabledProviders.direct || enabledProviders.groq || enabledProviders.custom || enabledProviders.poe;
     const isLocalAvailable = enabledProviders.ollama && ollamaAvailableModels.length > 0;
 
     if (!isRemoteAvailable && isLocalAvailable) {
@@ -942,7 +998,8 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
         openrouter: false,
         ollama: false,
         groq: false,
-        direct: false
+        direct: false,
+        poe: false
       });
 
       setDirectProviderToggles({
@@ -990,7 +1047,8 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
           openrouter: false,
           ollama: false,
           groq: false,
-          direct: false
+          direct: false,
+          poe: false
         },
         direct_provider_toggles: {
           openai: false,
@@ -1045,8 +1103,22 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
 
       // Auto-save API key if validation succeeds AND it was a new key
       if (result.success && apiKey) {
-        await api.updateSettings({ [keyField]: apiKey });
+        await api.updateSettings({
+          [keyField]: apiKey,
+          direct_provider_toggles: {
+            ...settings.direct_provider_toggles,
+            [providerId.toLowerCase()]: true
+          },
+          enabled_providers: {
+            ...settings.enabled_providers,
+            direct: true
+          }
+        });
         setDirectKeys(prev => ({ ...prev, [keyField]: '' })); // Clear input after save
+
+        // Auto-enable in frontend state immediately to reflect changes before loadSettings
+        setDirectProviderToggles(prev => ({ ...prev, [providerId.toLowerCase()]: true }));
+        setEnabledProviders(prev => ({ ...prev, direct: true }));
 
         // Reload settings
         await loadSettings();
@@ -1260,6 +1332,9 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
       if (groqApiKey && !groqApiKey.startsWith('•')) {
         updates.groq_api_key = groqApiKey;
       }
+      if (poeApiKey && !poeApiKey.startsWith('•')) {
+        updates.poe_api_key = poeApiKey;
+      }
 
       // Add Direct Provider Keys
       Object.entries(directKeys).forEach(([key, value]) => {
@@ -1332,6 +1407,11 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
       models.push(...filteredDirectModels);
     }
 
+    // Add Poe models if enabled
+    if (enabledProviders.poe) {
+      models.push(...poeAvailableModels);
+    }
+
     // Add custom endpoint models if enabled and configured
     if (enabledProviders.custom && customEndpointModels.length > 0) {
       models.push(...customEndpointModels);
@@ -1349,6 +1429,7 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
     enabledProviders,
     availableModels,
     ollamaAvailableModels,
+    poeAvailableModels,
     directAvailableModels,
     customEndpointModels,
     directProviderToggles,
@@ -1481,6 +1562,12 @@ export default function Settings({ onClose, ollamaStatus, onRefreshOllama, initi
                 handleTestDirectKey={handleTestDirectKey}
                 validatingKeys={validatingKeys}
                 keyValidationStatus={keyValidationStatus}
+                // Poe
+                poeApiKey={poeApiKey}
+                setPoeApiKey={(val) => { setPoeApiKey(val); setPoeTestResult(null); }}
+                handleTestPoe={handleTestPoe}
+                isTestingPoe={isTestingPoe}
+                poeTestResult={poeTestResult}
                 // Custom Endpoint
                 customEndpointName={customEndpointName}
                 setCustomEndpointName={(val) => { setCustomEndpointName(val); setCustomEndpointTestResult(null); }}

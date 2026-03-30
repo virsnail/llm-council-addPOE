@@ -5,6 +5,11 @@ export const getModelVisuals = (modelId) => {
 
   const id = modelId.toLowerCase();
 
+  // Poe - CHECK FIRST for prefix-based providers
+  if (id.startsWith('poe:')) {
+    return { name: 'Poe', color: '#5B3ADE', short: 'Poe', icon: '⚡' };
+  }
+
   // Ollama - CHECK FIRST because "ollama" contains "llama" substring
   if (id.startsWith('ollama:')) {
     return { name: 'Ollama', color: '#f1f5f9', short: 'Local', icon: '🦙' };
